@@ -1,0 +1,28 @@
+[package]
+name = "blog-server"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+actix-cors.workspace = true
+actix-web.workspace = true
+actix-web-httpauth.workspace = true
+anyhow.workspace = true
+argon2.workspace = true
+chrono.workspace = true
+dotenvy.workspace = true
+jsonwebtoken.workspace = true
+prost.workspace = true
+prost-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tonic.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[build-dependencies]
+protoc-bin-vendored.workspace = true
+tonic-build.workspace = true

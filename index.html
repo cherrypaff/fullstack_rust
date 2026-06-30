@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rust Blog</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #f7f8fa;
+        color: #1f2933;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+      }
+
+      main {
+        width: min(1120px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 28px 0 48px;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        line-height: 1.2;
+      }
+
+      h1 {
+        font-size: 32px;
+      }
+
+      h2 {
+        font-size: 18px;
+      }
+
+      p {
+        line-height: 1.55;
+      }
+
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+
+      .panel,
+      .post {
+        background: #ffffff;
+        border: 1px solid #d9dee7;
+        border-radius: 8px;
+        padding: 16px;
+      }
+
+      .panel + .panel,
+      .post + .post {
+        margin-top: 14px;
+      }
+
+      form {
+        display: grid;
+        gap: 10px;
+        margin-top: 14px;
+      }
+
+      label {
+        display: grid;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      input,
+      textarea {
+        width: 100%;
+        border: 1px solid #c9d1dd;
+        border-radius: 6px;
+        padding: 10px 11px;
+        font: inherit;
+        background: #ffffff;
+      }
+
+      textarea {
+        min-height: 110px;
+        resize: vertical;
+      }
+
+      button {
+        border: 0;
+        border-radius: 6px;
+        padding: 10px 12px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        background: #2563eb;
+        color: #ffffff;
+      }
+
+      button.secondary {
+        background: #e5e7eb;
+        color: #1f2933;
+      }
+
+      button.danger {
+        background: #dc2626;
+      }
+
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .message {
+        min-height: 24px;
+        margin: 0 0 16px;
+        color: #b42318;
+        font-size: 14px;
+      }
+
+      .post footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+        margin-top: 12px;
+        color: #667085;
+        font-size: 13px;
+      }
+
+      @media (max-width: 760px) {
+        header,
+        .layout {
+          grid-template-columns: 1fr;
+          display: grid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Rust Blog</h1>
+          <p id="auth-status" class="status">Checking session</p>
+        </div>
+        <button id="logout-button" class="secondary" type="button">Logout</button>
+      </header>
+
+      <p id="message" class="message"></p>
+
+      <div class="layout">
+        <section>
+          <div class="panel">
+            <h2>Register</h2>
+            <form id="register-form">
+              <label>Username <input name="username" autocomplete="username" required /></label>
+              <label>Email <input name="email" type="email" autocomplete="email" required /></label>
+              <label>Password <input name="password" type="password" autocomplete="new-password" required /></label>
+              <button type="submit">Create account</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h2>Login</h2>
+            <form id="login-form">
+              <label>Username <input name="username" autocomplete="username" required /></label>
+              <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+              <button type="submit">Login</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h2>New post</h2>
+            <form id="post-form">
+              <label>Title <input name="title" required /></label>
+              <label>Content <textarea name="content" required></textarea></label>
+              <button type="submit">Publish</button>
+            </form>
+          </div>
+        </section>
+
+        <section>
+          <div class="panel">
+            <div class="actions">
+              <h2>Posts</h2>
+              <button id="refresh-button" class="secondary" type="button">Refresh</button>
+            </div>
+          </div>
+          <div id="posts"></div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module">
+      import init, { BlogApp } from "./blog-wasm/pkg/blog_wasm.js";
+
+      const message = document.querySelector("#message");
+      const postsContainer = document.querySelector("#posts");
+      const authStatus = document.querySelector("#auth-status");
+      let app;
+
+      function showMessage(text, isError = true) {
+        message.textContent = text;
+        message.style.color = isError ? "#b42318" : "#027a48";
+      }
+
+      function field(form, name) {
+        return new FormData(form).get(name)?.toString().trim() ?? "";
+      }
+
+      function updateStatus() {
+        authStatus.textContent = app.is_authenticated() ? "Authenticated" : "Not authenticated";
+      }
+
+      async function loadPosts() {
+        const response = await app.load_posts();
+        postsContainer.replaceChildren(
+          ...response.posts.map((post) => {
+            const article = document.createElement("article");
+            article.className = "post";
+            article.innerHTML = `
+              <h3></h3>
+              <p></p>
+              <footer>
+                <span></span>
+                <span class="actions">
+                  <button class="secondary edit" type="button">Edit</button>
+                  <button class="danger delete" type="button">Delete</button>
+                </span>
+              </footer>
+            `;
+            article.querySelector("h3").textContent = post.title;
+            article.querySelector("p").textContent = post.content;
+            article.querySelector("footer span").textContent =
+              `#${post.id} by user ${post.author_id} · ${new Date(post.updated_at).toLocaleString()}`;
+            article.querySelector(".edit").addEventListener("click", async () => {
+              const title = prompt("Title", post.title);
+              const content = prompt("Content", post.content);
+              if (!title || !content) return;
+              await run(() => app.update_post(BigInt(post.id), title, content), "Post updated");
+            });
+            article.querySelector(".delete").addEventListener("click", async () => {
+              if (confirm(`Delete post #${post.id}?`)) {
+                await run(() => app.delete_post(BigInt(post.id)), "Post deleted");
+              }
+            });
+            return article;
+          })
+        );
+      }
+
+      async function run(action, success) {
+        try {
+          await action();
+          showMessage(success, false);
+          updateStatus();
+          await loadPosts();
+        } catch (error) {
+          showMessage(String(error));
+        }
+      }
+
+      await init();
+      app = new BlogApp();
+      updateStatus();
+      await run(() => Promise.resolve(), "Ready");
+
+      document.querySelector("#register-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        await run(
+          () => app.register(field(form, "username"), field(form, "email"), field(form, "password")),
+          "Account created"
+        );
+      });
+
+      document.querySelector("#login-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        await run(() => app.login(field(form, "username"), field(form, "password")), "Logged in");
+      });
+
+      document.querySelector("#post-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        await run(() => app.create_post(field(form, "title"), field(form, "content")), "Post published");
+        form.reset();
+      });
+
+      document.querySelector("#refresh-button").addEventListener("click", () => run(loadPosts, "Posts refreshed"));
+      document.querySelector("#logout-button").addEventListener("click", () => {
+        app.logout();
+        updateStatus();
+        showMessage("Logged out", false);
+      });
+    </script>
+  </body>
+</html>
